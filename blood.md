@@ -5,15 +5,24 @@ contributors:
     - ["Swaroop Chitlur", "https://github.com/swaroopch"]
 ---
 
-Blood is a compiled systems programming language (pre-alpha, `v0.0.25`) with
-zero-RC value ownership (no garbage collector and no lifetime annotations),
-typed effects (`needs`, `fails`, `provide`), linear types, and explicit
-mutation and moves at call sites. It compiles to native binaries and
-WebAssembly.
+Blood aims for safe, efficient native code without a garbage collector, using
+compiler-checked ownership like [Rust][rust-ownership] and concurrent tasks
+and typed channels like [Go][go-channels]. It is pre-alpha: its [ownership
+checker still accepts some unsafe programs][known-gaps].
 
-To run this guide locally, run `blood new app`, replace `main.blood` with
-`learnblood.blood`, set `entry: "learn_blood.main"` in `package.blood`, and
-run `blood check`, `blood test`, or `blood run`.
+* **Ownership:** ordinary parameters borrow by default. Use `mut` for an
+  exclusive borrow and `move` to transfer ownership. String and vector
+  buffers don't use reference counting; shared handles such as channels do.
+* **Concurrency:** a successful send transfers ownership of the message.
+  A task scope waits for its workers, and the compiler requires you to
+  consume each task handle. Joining a worker preserves its error type. Use
+  the native thread pool or run VM fibers with a virtual clock for tests.
+
+The examples use [Blood 0.0.25][release]. To run them locally, [install
+Blood][install], run `blood new app`, and enter the `app` directory. Replace
+`main.blood` with the contents of `learnblood.blood` below. Set
+`entry: "learn_blood.main"` in `package.blood`, then run `blood run`. It
+prints `[world]`; `blood test` runs the examples' assertions.
 
 ```blood
 // =========================================================================
@@ -482,8 +491,9 @@ pub fn render_msg(text: str) -> str needs { Formatter } {
 // Structured concurrency requires `needs { std.tasks.Tasks }`.
 // Roots provide `std.tasks.PoolTasks` (OS threads; inline on wasm32).
 pub fn parallel_demo() -> u64 needs { std.tasks.Tasks } {
-    // `scope` joins all forked linear `Task<T, E>` handles before exiting.
-    // Numeric suffixes (`20u64`, `0u64`) fix unconstrained literal types.
+    // `scope` waits for its workers before it exits, but each linear task
+    // handle still needs a consumer. `join` returns `Result<T, E>`;
+    // `join_ok` extracts T when the task has no declared failure.
     let joined = scope {
         let t1 = fork { 20u64 }
         let t2 = fork { 22u64 }
@@ -661,11 +671,33 @@ pub fn main() -> u8 needs { Formatter } {
 }
 ```
 
-## Further Reading
+## Further reading
 
-* [Blood website][site]
-* [Blood GitHub repository][repo]
-* Offline compiler guide: run `blood guide` or `blood guide list`
+* **Language:** the [Blood website][site] and the [official guide for
+  0.0.25][guide]. Run `blood guide list` to see the offline topics.
+* **Ownership and effects:** read the [ownership guide][ownership] and the
+  [effects guide][effects] for borrowing, typed failures, and service layers.
+* **Concurrency and tests:** see the [concurrency guide][concurrency] for
+  bounded channels, cancellation, and virtual time, and the [testing
+  guide][testing] for test engines and replay. Read them offline with
+  `blood guide concurrency` and `blood guide testing`.
+* **Builds:** see the [target and linker guide][targets] for native and
+  WebAssembly builds.
+* **Examples and projects:** try a [complete example from the Blood
+  repository][examples] or browse [Blood.so][blood-so] for projects,
+  packages, and tools.
 
 [site]: https://blood-lang.org/
-[repo]: https://github.com/anomalyco/blood
+[release]: https://github.com/anomalyco/blood/releases/tag/v0.0.25
+[install]: https://github.com/anomalyco/blood/tree/v0.0.25#get-started
+[guide]: https://github.com/anomalyco/blood/tree/v0.0.25/docs/guide
+[ownership]: https://github.com/anomalyco/blood/blob/v0.0.25/docs/guide/ownership.md
+[effects]: https://github.com/anomalyco/blood/blob/v0.0.25/docs/guide/effects.md
+[concurrency]: https://github.com/anomalyco/blood/blob/v0.0.25/docs/guide/concurrency.md
+[testing]: https://github.com/anomalyco/blood/blob/v0.0.25/docs/guide/testing.md
+[targets]: https://github.com/anomalyco/blood/blob/v0.0.25/docs/targets.md
+[examples]: https://github.com/anomalyco/blood/tree/v0.0.25/examples
+[blood-so]: https://blood.so/
+[known-gaps]: https://github.com/anomalyco/blood/security/policy
+[rust-ownership]: https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html
+[go-channels]: https://go.dev/ref/spec#Channel_types
